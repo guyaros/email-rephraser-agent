@@ -84,6 +84,27 @@
           <button class="btn btn-outline-secondary" type="button" onclick="toggleApiKeyVisibility(event)">Show</button>
         </div>
         <div class="form-text">Get your key at <a href="https://console.anthropic.com/settings/keys" target="_blank">console.anthropic.com</a></div>
+
+        <div id="formlabs-settings" class="d-none">
+        <hr>
+        <div class="section-label mb-2">Formlabs support ticket</div>
+        <p class="small text-muted mb-2">Your contact details for the Formlabs support form (saved in browser only).</p>
+        <div class="row g-2 mb-2">
+          <div class="col-md-6"><input type="text" class="form-control fl-profile" data-key="firstName" placeholder="First name" /></div>
+          <div class="col-md-6"><input type="text" class="form-control fl-profile" data-key="lastName" placeholder="Last name" /></div>
+          <div class="col-md-6"><input type="email" class="form-control fl-profile" data-key="email" placeholder="Email" /></div>
+          <div class="col-md-6"><input type="email" class="form-control fl-profile" data-key="ccEmail" placeholder="Additional email (optional)" /></div>
+          <div class="col-md-6"><input type="text" class="form-control fl-profile" data-key="country" placeholder="Country (e.g. Israel)" /></div>
+          <div class="col-md-6"><input type="tel" class="form-control fl-profile" data-key="phone" placeholder="Phone (optional)" /></div>
+        </div>
+        <div class="small">
+          <strong>One-time setup:</strong> drag this button to your browser's bookmarks bar
+          (show the bar with Ctrl+Shift+B):
+          <a id="fl-bookmarklet" class="btn btn-sm btn-warning ms-1" href="#" onclick="event.preventDefault(); showToast('Drag this button to your bookmarks bar.');">
+            <i class="bi bi-bookmark-star"></i> Fill Formlabs
+          </a>
+        </div>
+        </div>
       </div>
     </div>
   </div>
@@ -105,7 +126,7 @@
       <div class="row g-3 mb-3">
         <div class="col-md-6">
           <label class="form-label small">Device model</label>
-          <select id="model" class="form-select" onchange="toggleCustomModel(this.value); updateActionPresets(this.value)">
+          <select id="model" class="form-select" onchange="toggleCustomModel(this.value); updateActionPresets(this.value); updateFormlabsButton()">
             <option value="">-- Select model --</option>
             <optgroup label="Formlabs">
               <option value="Fuse 1">Fuse 1</option>
@@ -249,6 +270,27 @@
         <button class="btn btn-primary flex-fill" id="improve-btn" onclick="improve()">Improve this version</button>
       </div>
 
+      <div class="d-none mt-3" id="formlabs-section">
+        <hr>
+        <div class="section-label mb-2">Formlabs support ticket</div>
+        <button class="btn btn-outline-warning w-100" id="fl-prepare-btn" onclick="prepareFormlabsTicket()">
+          <i class="bi bi-magic"></i> Prepare Formlabs ticket
+        </button>
+        <div class="d-none" id="fl-ticket">
+          <label class="form-label small mt-2 mb-1 d-flex justify-content-between">
+            <span>Ticket description (short, no greeting or sign-off)</span>
+            <span class="text-muted" id="fl-desc-count"></span>
+          </label>
+          <textarea id="fl-desc" class="form-control mb-2" rows="6" oninput="updateFlCount()"></textarea>
+          <button class="btn btn-warning w-100" onclick="openFormlabsTicket()">
+            <i class="bi bi-box-arrow-up-right"></i> Open Formlabs support ticket
+          </button>
+          <div class="form-text">
+            Copies everything and opens the Formlabs form. There, click your <strong>Fill Formlabs</strong> bookmark, review, and submit.
+          </div>
+        </div>
+      </div>
+
       <div class="d-flex align-items-center gap-2 text-muted small mt-3 d-none" id="status-bar">
         <span class="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true"></span>
         <span id="status-msg">Processing...</span>
@@ -313,7 +355,7 @@
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/diff@5.2.0/dist/diff.min.js"></script>
 <script>
-  const VERSION = 'v2.3 · Nov 2026';
+  const VERSION = 'v2.4 · Dec 2026';
   let settings = {};
 
   function applyTheme(theme) {
@@ -335,6 +377,7 @@
     updateActionPresets('');
     applyTheme(document.documentElement.getAttribute('data-bs-theme'));
     document.getElementById('theme-toggle').addEventListener('click', toggleTheme);
+    initFormlabs();
   });
 
   function saveApiKey(val) {
@@ -488,6 +531,8 @@
     const card = document.getElementById('output-card');
     card.classList.remove('d-none');
     card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    resetFormlabsTicket();
+    updateFormlabsButton();
   }
 
   async function rephrase() {
@@ -662,6 +707,216 @@ Body:
 
   function removeEmDash(text) {
     return text.replace(/—/g, '-').replace(/--/g, '-');
+  }
+
+  // ── Formlabs support ticket ────────────────────────────────────
+  // The agent copies a data package to the clipboard and opens the Formlabs form;
+  // the "Fill Formlabs" bookmarklet (built from formlabsFiller below) fills it in there.
+  const FORMLABS_URL = 'https://support.formlabs.com/s/contact-support?language=en_US';
+  const FORMLABS_PREFIX = 'FORMLABS-TICKET:';
+
+  // Agent device model -> option text in the Formlabs "Hardware" list
+  const FORMLABS_HARDWARE = {
+    'Fuse 1': 'Fuse 1', 'Fuse 1+': 'Fuse 1+', 'Sift': 'Sift', 'Blast': 'Blast',
+    'Form 4': 'Form 4', 'Form 4B': 'Form 4', 'Form 4L': 'Form 4L', 'Form 4BL': 'Form 4L',
+    'Wash V1': 'Form Wash', 'Wash V2': 'Form Wash', 'Wash L V1': 'Form Wash L', 'Wash L V2': 'Form Wash L',
+    'Cure V1': 'Form Cure', 'Cure V2': 'Form Cure (2nd Generation)', 'Cure L': 'Form Cure L', 'Cure L V2': 'Form Cure L',
+    'Form Studio 1': 'Form Studio 1'
+  };
+
+  function getFormlabsProfile() {
+    try { return JSON.parse(localStorage.getItem('formlabs_profile') || '{}'); } catch (e) { return {}; }
+  }
+
+  function initFormlabs() {
+    const profile = getFormlabsProfile();
+    if (!profile.country) profile.country = 'Israel';
+    document.querySelectorAll('.fl-profile').forEach(input => {
+      input.value = profile[input.dataset.key] || '';
+      input.addEventListener('input', () => {
+        const p = getFormlabsProfile();
+        p[input.dataset.key] = input.value.trim();
+        localStorage.setItem('formlabs_profile', JSON.stringify(p));
+      });
+    });
+    document.getElementById('fl-bookmarklet').href =
+      'javascript:' + encodeURIComponent('(' + formlabsFiller.toString() + ')()');
+    updateFormlabsButton();
+  }
+
+  function updateFormlabsButton() {
+    const isFormlabs = !!FORMLABS_HARDWARE[document.getElementById('model').value];
+    document.getElementById('formlabs-section').classList.toggle('d-none', !isFormlabs);
+    document.getElementById('formlabs-settings').classList.toggle('d-none', !isFormlabs);
+  }
+
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch (e) {}
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    ta.remove();
+    return ok;
+  }
+
+  const FL_DESC_TARGET = 600;
+
+  function resetFormlabsTicket() {
+    document.getElementById('fl-desc').value = '';
+    document.getElementById('fl-ticket').classList.add('d-none');
+    updateFlCount();
+  }
+
+  function updateFlCount() {
+    const n = document.getElementById('fl-desc').value.trim().length;
+    const el = document.getElementById('fl-desc-count');
+    el.textContent = n ? `${n} characters` : '';
+    el.className = n > FL_DESC_TARGET ? 'text-danger' : 'text-muted';
+  }
+
+  async function prepareFormlabsTicket() {
+    const subject = document.getElementById('out-subject').value.trim();
+    const body = document.getElementById('out-body').value.trim();
+    if (!body) { showToast('Rephrase an email first.'); return; }
+
+    const prompt = `Turn the email below into a short description for the Formlabs online support ticket form. The form has a character limit, so it must be as short as possible while keeping the essential technical information.
+
+Rules:
+- Maximum ${FL_DESC_TARGET} characters in total
+- No greeting, no sign-off, no names, no pleasantries, no "Best regards", no thanks
+- Do not mention the device model or serial number: the form has separate fields for them
+- Start directly with the problem
+- Keep: the symptoms, any error codes or messages, when or how it happens, and what is being requested
+- If actions already taken are mentioned, list them as short lines starting with "- "
+- Plain text only, in English, no markdown, never use em-dashes or double hyphens
+- Output only the description, nothing else
+
+Subject: ${subject}
+
+Email:
+${body}`;
+
+    const btn = document.getElementById('fl-prepare-btn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Preparing ticket...';
+    try {
+      const text = await callClaude(prompt);
+      document.getElementById('fl-desc').value = removeEmDash(text.trim());
+      document.getElementById('fl-ticket').classList.remove('d-none');
+      updateFlCount();
+    } catch (e) {
+      showToast('Error: ' + (e.message || 'Something went wrong'));
+    }
+    btn.disabled = false;
+    btn.innerHTML = '<i class="bi bi-magic"></i> Prepare again';
+  }
+
+  async function openFormlabsTicket() {
+    if (!document.getElementById('fl-desc').value.trim()) { showToast('Click "Prepare Formlabs ticket" first.'); return; }
+    const p = getFormlabsProfile();
+    if (!p.firstName || !p.lastName || !p.email) {
+      bootstrap.Collapse.getOrCreateInstance(document.getElementById('settings-panel')).show();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      showToast('Fill in your name and email under Formlabs support ticket first.');
+      return;
+    }
+    const data = {
+      firstName: p.firstName, lastName: p.lastName, email: p.email, ccEmail: p.ccEmail || '',
+      country: p.country || '', phone: p.phone || '',
+      hardware: FORMLABS_HARDWARE[document.getElementById('model').value] || '',
+      serial: document.getElementById('sn').value.trim(),
+      subject: document.getElementById('out-subject').value.trim(),
+      description: removeEmDash(document.getElementById('fl-desc').value.trim()),
+      language: 'English'
+    };
+    const ok = await copyText(FORMLABS_PREFIX + JSON.stringify(data));
+    if (!ok) { showToast('Could not copy to the clipboard. Please try again.'); return; }
+    window.open(FORMLABS_URL, '_blank');
+    showToast('Copied. On the Formlabs page, click your "Fill Formlabs" bookmark.');
+  }
+
+  // Runs on support.formlabs.com as a bookmarklet, so it must be self-contained
+  // (no references to anything else in this file).
+  async function formlabsFiller() {
+    const PREFIX = 'FORMLABS-TICKET:';
+    const banner = document.getElementById('fl-fill-banner') || document.createElement('div');
+    banner.id = 'fl-fill-banner';
+    banner.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483647;background:#ffc107;color:#000;padding:10px 18px;border-radius:8px;font:600 14px sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.3);max-width:90vw;';
+    document.body.appendChild(banner);
+    const status = (msg, done) => { banner.textContent = 'Fill Formlabs v2: ' + msg; if (done) setTimeout(() => banner.remove(), 8000); };
+    try {
+    status('reading ticket data... (if Chrome asks to see the clipboard, click Allow)');
+    let raw = '';
+    try {
+      raw = await Promise.race([
+        navigator.clipboard.readText(),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000))
+      ]);
+    } catch (e) {}
+    if (!raw || !raw.startsWith(PREFIX)) {
+      status('waiting for you to paste the ticket data...');
+      raw = prompt('Paste the ticket data copied from the Email Rephraser Agent (Ctrl+V), then click OK:') || '';
+    }
+    raw = raw.trim();
+    if (!raw.startsWith(PREFIX)) { status('no ticket data found.', true); alert('No ticket data found. In the agent, click "Open Formlabs support ticket" first, then click this bookmark again.'); return; }
+    let d;
+    try { d = JSON.parse(raw.slice(PREFIX.length)); } catch (e) { status('ticket data is damaged.', true); alert('The ticket data is damaged. Copy it again from the agent.'); return; }
+    status('filling in the form...');
+
+    const deep = () => { const o = []; const w = n => n.querySelectorAll('*').forEach(e => { o.push(e); if (e.shadowRoot) w(e.shadowRoot); }); w(document); return o; };
+    const fields = () => deep().filter(e => /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName));
+    const label = e => ((e.labels && e.labels[0] && e.labels[0].innerText) || e.getAttribute('aria-label') || '').replace('*', '').trim().toLowerCase();
+    const byName = n => fields().find(e => e.name === n);
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const fire = (el, t) => el.dispatchEvent(new Event(t, { bubbles: true, composed: true }));
+    const missed = [];
+    const setVal = (el, v, what) => {
+      if (!el) { missed.push(what); return; }
+      if (v === undefined || v === null || v === '') return;
+      const proto = el.tagName === 'SELECT' ? HTMLSelectElement : el.tagName === 'TEXTAREA' ? HTMLTextAreaElement : HTMLInputElement;
+      Object.getOwnPropertyDescriptor(proto.prototype, 'value').set.call(el, v);
+      fire(el, 'input'); fire(el, 'change'); fire(el, 'blur');
+    };
+    const pick = (el, text, what) => {
+      if (!text) { missed.push(what); return; }
+      if (!el) { missed.push(what); return; }
+      const o = [...el.options].find(o => o.text.trim().toLowerCase() === String(text).trim().toLowerCase());
+      if (o) setVal(el, o.value, what); else missed.push(what + ' ("' + text + '")');
+    };
+
+    for (let i = 0; i < 40 && !byName('SupportFirstName'); i++) await sleep(250);
+    if (!byName('SupportFirstName')) { status('the form was not found on this page.', true); alert('The Formlabs support form was not found. Open support.formlabs.com/s/contact-support, wait for the form to load, and click the bookmark again.'); return; }
+
+    const customer = fields().find(e => e.type === 'radio' && label(e) === 'i am a customer');
+    if (customer && !customer.checked) customer.click();
+
+    setVal(byName('SupportFirstName'), d.firstName, 'First Name');
+    setVal(byName('SupportLastName'), d.lastName, 'Last Name');
+    const emails = fields().filter(e => e.tagName === 'INPUT' && label(e) === 'email');
+    setVal(emails.find(e => e.required) || emails[0], d.email, 'Email');
+    if (d.ccEmail) setVal(emails.find(e => !e.required), d.ccEmail, 'Additional email');
+    if (d.country) pick(byName('SupportCountry'), d.country, 'Country');
+    setVal(fields().find(e => e.type === 'tel'), d.phone, 'Phone');
+    pick(byName('SupportWhat_can_we_help_you_with'), 'A Formlabs Product I Already Own', 'My question is about');
+
+    for (let i = 0; i < 20 && !byName('SupportHardware_type'); i++) await sleep(250);
+    pick(byName('SupportHardware_type'), d.hardware, 'Hardware');
+    await sleep(300);
+    if (d.serial) setVal(byName('SupportSerial_Name'), d.serial, 'Serial'); else missed.push('Serial');
+    setVal(byName('SupportSubject'), d.subject, 'Subject');
+    setVal(fields().find(e => e.tagName === 'TEXTAREA' && label(e) === 'description'), d.description, 'Description');
+    pick(byName('SupportPreferred_Language'), d.language || 'English', 'Preferred Language');
+
+    status(missed.length ? 'done. Please complete by hand: ' + missed.join(', ') : 'done. Review everything, then click Submit.', true);
+    alert(missed.length
+      ? 'Filled in. Please complete by hand: ' + missed.join(', ') + '.\nReview everything, then click Submit.'
+      : 'All fields filled in. Review everything, then click Submit.');
+    } catch (err) {
+      status('error: ' + (err && err.message), true);
+      alert('Fill Formlabs error: ' + (err && err.message));
+    }
   }
 
   function openModal(mode) {
