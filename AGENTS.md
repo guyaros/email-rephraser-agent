@@ -16,9 +16,12 @@ The agent considers device details, urgency level, conversation context, and pre
 - Formlabs support ticket: for Formlabs devices, "Open Formlabs support ticket" copies the ticket data
   (prefixed `FORMLABS-TICKET:` JSON) and opens support.formlabs.com/s/contact-support; the user's
   "Fill Formlabs" bookmarklet (built at runtime from `formlabsFiller()` in index.html) fills the form.
-  Contact details are saved in localStorage (`formlabs_profile`). If Formlabs changes field names
-  (SupportFirstName, SupportHardware_type, SupportSerial_Name, ...), update `formlabsFiller()` and
-  the `FORMLABS_HARDWARE` mapping, then re-drag the bookmarklet.
+  It always fills the "I am a Formlabs Reseller" variant of the form, with country Israel.
+  Contact details (email, additional email, phone) are saved in localStorage (`formlabs_profile`).
+  The reseller form's date field only accepts US format ("Mar 15, 2025"); the filler converts it.
+  If Formlabs changes field names (GuestCountry_List, SupportHardware_type, SupportSerial_Name,
+  SupportDate_of_Sale_to_Customer, SupportService_Plan, SupportDescription_of_issues, ...), update
+  `formlabsFiller()` and the `FORMLABS_HARDWARE` mapping, then re-drag the bookmarklet.
 
 ## Tech stack
 - Pure HTML / CSS / JavaScript (single file)

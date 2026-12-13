@@ -88,14 +88,11 @@
         <div id="formlabs-settings" class="d-none">
         <hr>
         <div class="section-label mb-2">Formlabs support ticket</div>
-        <p class="small text-muted mb-2">Your contact details for the Formlabs support form (saved in browser only).</p>
+        <p class="small text-muted mb-2">Your contact details for the Formlabs reseller support form (saved in browser only). Country is always Israel.</p>
         <div class="row g-2 mb-2">
-          <div class="col-md-6"><input type="text" class="form-control fl-profile" data-key="firstName" placeholder="First name" /></div>
-          <div class="col-md-6"><input type="text" class="form-control fl-profile" data-key="lastName" placeholder="Last name" /></div>
-          <div class="col-md-6"><input type="email" class="form-control fl-profile" data-key="email" placeholder="Email" /></div>
-          <div class="col-md-6"><input type="email" class="form-control fl-profile" data-key="ccEmail" placeholder="Additional email (optional)" /></div>
-          <div class="col-md-6"><input type="text" class="form-control fl-profile" data-key="country" placeholder="Country (e.g. Israel)" /></div>
-          <div class="col-md-6"><input type="tel" class="form-control fl-profile" data-key="phone" placeholder="Phone (optional)" /></div>
+          <div class="col-md-4"><input type="email" class="form-control fl-profile" data-key="email" placeholder="Email" /></div>
+          <div class="col-md-4"><input type="email" class="form-control fl-profile" data-key="ccEmail" placeholder="Additional email (optional)" /></div>
+          <div class="col-md-4"><input type="tel" class="form-control fl-profile" data-key="phone" placeholder="Phone (optional)" /></div>
         </div>
         <div class="small">
           <strong>One-time setup:</strong> drag this button to your browser's bookmarks bar
@@ -273,12 +270,49 @@
       <div class="d-none mt-3" id="formlabs-section">
         <hr>
         <div class="section-label mb-2">Formlabs support ticket</div>
+        <div class="row g-2 mb-2">
+          <div class="col-md-6">
+            <label class="form-label small mb-1">Date of sale to customer</label>
+            <input type="date" id="fl-sale-date" class="form-control" />
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small mb-1">Service plan</label>
+            <select id="fl-service-plan" class="form-select">
+              <option value="">-- Select --</option>
+              <option>Warranty</option>
+              <option>Pro Service Plan</option>
+              <option>Dental Service Plan</option>
+              <option>Medical Service Plan</option>
+              <option>Fuse Basic Service Plan</option>
+              <option>Fuse Complete Service Plan</option>
+              <option>Enterprise</option>
+              <option>Enhanced Support</option>
+              <option>Out of warranty</option>
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small mb-1">Been onsite already? <span class="text-muted">(optional)</span></label>
+            <select id="fl-onsite" class="form-select">
+              <option value="">-- Skip --</option>
+              <option>Yes</option>
+              <option>No</option>
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small mb-1">Spare parts replaced <span class="text-muted">(optional)</span></label>
+            <input type="text" id="fl-spare-parts" class="form-control" maxlength="255" />
+          </div>
+          <div class="col-12">
+            <label class="form-label small mb-1">Material with LOT number <span class="text-muted">(optional)</span></label>
+            <input type="text" id="fl-lot" class="form-control" maxlength="255" />
+          </div>
+        </div>
         <button class="btn btn-outline-warning w-100" id="fl-prepare-btn" onclick="prepareFormlabsTicket()">
           <i class="bi bi-magic"></i> Prepare Formlabs ticket
         </button>
         <div class="d-none" id="fl-ticket">
           <label class="form-label small mt-2 mb-1 d-flex justify-content-between">
-            <span>Ticket description (short, no greeting or sign-off)</span>
+            <span>Steps taken &amp; description of issues (short, no greeting or sign-off)</span>
             <span class="text-muted" id="fl-desc-count"></span>
           </label>
           <textarea id="fl-desc" class="form-control mb-2" rows="6" oninput="updateFlCount()"></textarea>
@@ -355,7 +389,7 @@
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/diff@5.2.0/dist/diff.min.js"></script>
 <script>
-  const VERSION = 'v2.4 · Dec 2026';
+  const VERSION = 'v2.5 · Dec 2026';
   let settings = {};
 
   function applyTheme(theme) {
@@ -730,7 +764,6 @@ Body:
 
   function initFormlabs() {
     const profile = getFormlabsProfile();
-    if (!profile.country) profile.country = 'Israel';
     document.querySelectorAll('.fl-profile').forEach(input => {
       input.value = profile[input.dataset.key] || '';
       input.addEventListener('input', () => {
@@ -816,20 +849,27 @@ ${body}`;
   async function openFormlabsTicket() {
     if (!document.getElementById('fl-desc').value.trim()) { showToast('Click "Prepare Formlabs ticket" first.'); return; }
     const p = getFormlabsProfile();
-    if (!p.firstName || !p.lastName || !p.email) {
+    if (!p.email) {
       bootstrap.Collapse.getOrCreateInstance(document.getElementById('settings-panel')).show();
       window.scrollTo({ top: 0, behavior: 'smooth' });
-      showToast('Fill in your name and email under Formlabs support ticket first.');
+      showToast('Fill in your email under Formlabs support ticket (gear icon) first.');
       return;
     }
+    const val = id => document.getElementById(id).value.trim();
+    if (!val('sn')) { showToast('Fill in the Device S/N first.'); return; }
+    if (!val('fl-sale-date')) { showToast('Fill in the date of sale to customer.'); return; }
+    if (!val('fl-service-plan')) { showToast('Choose the service plan.'); return; }
     const data = {
-      firstName: p.firstName, lastName: p.lastName, email: p.email, ccEmail: p.ccEmail || '',
-      country: p.country || '', phone: p.phone || '',
+      email: p.email, ccEmail: p.ccEmail || '', phone: p.phone || '', country: 'Israel',
       hardware: FORMLABS_HARDWARE[document.getElementById('model').value] || '',
-      serial: document.getElementById('sn').value.trim(),
-      subject: document.getElementById('out-subject').value.trim(),
-      description: removeEmDash(document.getElementById('fl-desc').value.trim()),
-      language: 'English'
+      serial: val('sn'),
+      saleDate: val('fl-sale-date'),
+      servicePlan: val('fl-service-plan'),
+      onsite: val('fl-onsite'),
+      spareParts: val('fl-spare-parts'),
+      lot: val('fl-lot'),
+      subject: removeEmDash(val('out-subject')),
+      description: removeEmDash(val('fl-desc'))
     };
     const ok = await copyText(FORMLABS_PREFIX + JSON.stringify(data));
     if (!ok) { showToast('Could not copy to the clipboard. Please try again.'); return; }
@@ -845,7 +885,7 @@ ${body}`;
     banner.id = 'fl-fill-banner';
     banner.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483647;background:#ffc107;color:#000;padding:10px 18px;border-radius:8px;font:600 14px sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.3);max-width:90vw;';
     document.body.appendChild(banner);
-    const status = (msg, done) => { banner.textContent = 'Fill Formlabs v2: ' + msg; if (done) setTimeout(() => banner.remove(), 8000); };
+    const status = (msg, done) => { banner.textContent = 'Fill Formlabs v3: ' + msg; if (done) setTimeout(() => banner.remove(), 8000); };
     try {
     status('reading ticket data... (if Chrome asks to see the clipboard, click Allow)');
     let raw = '';
@@ -886,28 +926,35 @@ ${body}`;
       if (o) setVal(el, o.value, what); else missed.push(what + ' ("' + text + '")');
     };
 
-    for (let i = 0; i < 40 && !byName('SupportFirstName'); i++) await sleep(250);
-    if (!byName('SupportFirstName')) { status('the form was not found on this page.', true); alert('The Formlabs support form was not found. Open support.formlabs.com/s/contact-support, wait for the form to load, and click the bookmark again.'); return; }
+    const radio = (prefix, text) => fields().find(e => e.type === 'radio' && (!prefix || e.name.startsWith(prefix)) && label(e) === text);
+    const clickRadio = (prefix, text, what) => { const r = radio(prefix, text); if (!r) missed.push(what); else if (!r.checked) r.click(); };
+    const usDate = iso => {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+      if (!m) return '';
+      return ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m[2] - 1] + ' ' + (+m[3]) + ', ' + m[1];
+    };
 
-    const customer = fields().find(e => e.type === 'radio' && label(e) === 'i am a customer');
-    if (customer && !customer.checked) customer.click();
+    for (let i = 0; i < 40 && !radio(null, 'i am a formlabs reseller'); i++) await sleep(250);
+    if (!radio(null, 'i am a formlabs reseller')) { status('the form was not found on this page.', true); alert('The Formlabs support form was not found. Open support.formlabs.com/s/contact-support, wait for the form to load, and click the bookmark again.'); return; }
+    clickRadio(null, 'i am a formlabs reseller', 'I am a Formlabs Reseller');
+    for (let i = 0; i < 20 && !byName('SupportService_Plan'); i++) await sleep(250);
+    await sleep(300);
 
-    setVal(byName('SupportFirstName'), d.firstName, 'First Name');
-    setVal(byName('SupportLastName'), d.lastName, 'Last Name');
     const emails = fields().filter(e => e.tagName === 'INPUT' && label(e) === 'email');
     setVal(emails.find(e => e.required) || emails[0], d.email, 'Email');
     if (d.ccEmail) setVal(emails.find(e => !e.required), d.ccEmail, 'Additional email');
-    if (d.country) pick(byName('SupportCountry'), d.country, 'Country');
+    pick(byName('GuestCountry_List'), d.country || 'Israel', 'Country');
     setVal(fields().find(e => e.type === 'tel'), d.phone, 'Phone');
-    pick(byName('SupportWhat_can_we_help_you_with'), 'A Formlabs Product I Already Own', 'My question is about');
-
-    for (let i = 0; i < 20 && !byName('SupportHardware_type'); i++) await sleep(250);
     pick(byName('SupportHardware_type'), d.hardware, 'Hardware');
-    await sleep(300);
-    if (d.serial) setVal(byName('SupportSerial_Name'), d.serial, 'Serial'); else missed.push('Serial');
-    setVal(byName('SupportSubject'), d.subject, 'Subject');
-    setVal(fields().find(e => e.tagName === 'TEXTAREA' && label(e) === 'description'), d.description, 'Description');
-    pick(byName('SupportPreferred_Language'), d.language || 'English', 'Preferred Language');
+    if (d.serial) setVal(byName('SupportSerial_Name'), d.serial, 'Serial Name'); else missed.push('Serial Name');
+    if (d.saleDate) setVal(byName('SupportDate_of_Sale_to_Customer'), usDate(d.saleDate), 'Date of Sale'); else missed.push('Date of Sale to Customer');
+    pick(byName('SupportService_Plan'), d.servicePlan, 'Service Plan');
+    setVal(byName('SupportDescription_of_issues'), (d.subject || '').slice(0, 255), 'Brief summary of issues');
+    setVal(fields().find(e => e.tagName === 'TEXTAREA'), d.description, 'What steps have you taken');
+    if (d.spareParts) setVal(byName('SupportSpare_parts_replaced'), d.spareParts.slice(0, 255), 'Spare parts replaced');
+    if (d.lot) setVal(byName('SupportMaterial_With_LOT_Number'), d.lot.slice(0, 255), 'Material With LOT Number');
+    if (d.onsite) clickRadio('SupportHave_you_been_onsite_already', d.onsite.toLowerCase(), 'Have you been onsite already?');
+    clickRadio('SupportHas_the_issue_been_solved', 'no', 'Has the issue been solved?');
 
     status(missed.length ? 'done. Please complete by hand: ' + missed.join(', ') : 'done. Review everything, then click Submit.', true);
     alert(missed.length
